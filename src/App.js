@@ -11,6 +11,9 @@ import CookiePolicy from "./pages/CookiePolicy";
 import { Analytics } from "@vercel/analytics/react";
 import { SpeedInsights } from "@vercel/speed-insights/react";
 import Products from "./pages/Products";
+import Applications from "./pages/Applications";
+import ApplicationDetail from "./pages/ApplicationDetail";
+import AdminApplications from "./admin/pages/AdminApplications";
 import { GoogleOAuthProvider } from "@react-oauth/google";
 import Login from "./auth/Login";
 import Dashboard from "./pages/Dashboard";
@@ -84,6 +87,8 @@ const App = () => {
           <Route path="/" element={<Homepage />} />
           <Route path="/templates" element={<TemplatesPage />} />
           <Route path="/products" element={<Products />} />
+          <Route path="/applications" element={<Applications />} />
+          <Route path="/applications/:slug" element={<ApplicationDetail />} />
           <Route path="/about" element={<AboutUs />} />
           <Route path="/contact" element={<Contact />} />
           <Route path="/blogs" element={<Blog />} />
@@ -132,6 +137,7 @@ const App = () => {
             <Route path="/admin-templates" element={<Templates />} />
             <Route path="/admin-linktree-templates" element={<AdminLinktreeTemplates />} />
             <Route path="/admin-linktree" element={<AdminLinktree />} />
+            <Route path="/admin-applications" element={<AdminApplications />} />
           </Route>
 
           {/* ===== ADMIN LOGIN ===== */}

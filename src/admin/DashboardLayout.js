@@ -42,6 +42,8 @@ const DashboardLayout = ({ children, pageTitle = "Dashboard" }) => {
       crumbs.push({ label: "Portfolio Templates", path: "/admin-templates" });
     } else if (path === "/admin-linktree-templates") {
       crumbs.push({ label: "Linktree Bio Templates", path: "/admin-linktree-templates" });
+    } else if (path === "/admin-applications") {
+      crumbs.push({ label: "Applications Store", path: "/admin-applications" });
     } else if (path === "/admin-linktree") {
       crumbs.push({ label: "Linktree Bio Governance", path: "/admin-linktree" });
     } else {

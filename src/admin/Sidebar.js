@@ -14,7 +14,8 @@ import {
   Users,
   Link2,
   Palette,
-  BookOpen
+  BookOpen,
+  AppWindow
 } from 'lucide-react';
 import { getAdmin, adminLogout } from '../services/auth';
 
@@ -35,6 +36,7 @@ const Sidebar = ({ isCollapsed, toggleSidebar, isMobile }) => {
     { path: '/admin-templates', icon: <Layers size={20} />, label: 'Portfolio Templates' },
     { path: '/admin-linktree-templates', icon: <Palette size={20} />, label: 'Linktree Templates' },
     { path: '/admin-linktree', icon: <Link2 size={20} />, label: 'Linktree Bio Links' },
+    { path: '/admin-applications', icon: <AppWindow size={20} />, label: 'Applications' },
   ];
 
   const handleLogout = () => {

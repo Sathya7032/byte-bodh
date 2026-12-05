@@ -256,6 +256,25 @@ export const adminBlogApi = {
   },
 };
 
+// ===================================================================
+// ADMIN APPLICATIONS STORE APIs (/api/v1/admin/applications)
+// ===================================================================
+export const adminApplicationsApi = {
+  getAll: () => adminApiClient.get("/api/v1/admin/applications"),
+  getById: (id) => adminApiClient.get(`/api/v1/admin/applications/${id}`),
+  // formData: name, price, tagline, description, category, version, isActive, displayOrder,
+  // icon, screenshots[], sourceZip, apk, aab (+ removeImageUrls[], removeFileTypes[] on update)
+  create: (formData, onUploadProgress) =>
+    adminApiClient.post("/api/v1/admin/applications", formData, { onUploadProgress, timeout: 0 }),
+  update: (id, formData, onUploadProgress) =>
+    adminApiClient.put(`/api/v1/admin/applications/${id}`, formData, { onUploadProgress, timeout: 0 }),
+  toggle: (id) => adminApiClient.patch(`/api/v1/admin/applications/${id}/toggle`),
+  delete: (id) => adminApiClient.delete(`/api/v1/admin/applications/${id}`),
+  downloadLink: (id, fileType) => adminApiClient.get(`/api/v1/admin/applications/${id}/files/${fileType}/download`),
+  getPurchases: () => adminApiClient.get("/api/v1/admin/applications/purchases"),
+  revokePurchase: (purchaseId) => adminApiClient.patch(`/api/v1/admin/applications/purchases/${purchaseId}/revoke`),
+};
+
 const adminApiService = {
   auth: adminAuthApi,
   sessions: adminSessionApi,
@@ -265,6 +284,7 @@ const adminApiService = {
   subscriptions: adminSubscriptionApi,
   users: adminUserApi,
   blogs: adminBlogApi,
+  applications: adminApplicationsApi,
 };
 
 export default adminApiService;

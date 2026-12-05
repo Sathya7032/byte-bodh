@@ -15,6 +15,7 @@ import {
 const NAV_ITEMS = [
   { id: "home", label: "Home", href: "/" },
   { id: "templates", label: "Templates", href: "/templates" },
+  { id: "applications", label: "Applications", href: "/applications" },
   { id: "blogs", label: "Blogs", href: "/blogs" },
   { id: "about", label: "About Us", href: "/about" },
   { id: "contact", label: "Contact", href: "/contact" },
@@ -131,7 +132,7 @@ function Header() {
               key={item.id}
               to={item.href}
               className={`px-4 py-2 text-sm font-medium transition-colors rounded-lg ${
-                currentPath === item.href
+                currentPath === item.href || (item.href !== "/" && currentPath.startsWith(`${item.href}/`))
                   ? "text-emerald-600 font-bold bg-emerald-50/50"
                   : "text-slate-600 hover:text-emerald-500 hover:bg-slate-50"
               }`}
