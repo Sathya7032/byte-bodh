@@ -173,7 +173,7 @@ export default function ApplicationDetail() {
   }, [load]);
 
   const startCheckout = async () => {
-    if (!app) return;
+    if (!app || paying) return;
     setPaying(true);
     try {
       const res = await applicationsApi.checkout(app.id);
@@ -438,7 +438,7 @@ export default function ApplicationDetail() {
                 ) : (
                   <button
                     onClick={startCheckout}
-                    disabled={paying || files.length === 0}
+                    disabled={paying}
                     className="w-full py-3.5 bg-emerald-500 hover:bg-emerald-600 disabled:opacity-60 text-white font-bold rounded-xl shadow-md shadow-emerald-500/25 inline-flex items-center justify-center gap-2 transition-colors"
                   >
                     {paying && <FaSpinner className="animate-spin" />}
