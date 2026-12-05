@@ -8,13 +8,20 @@ import {
   FaCheckCircle,
   FaChevronLeft,
   FaChevronRight,
+  FaBook,
   FaDownload,
+  FaExternalLinkAlt,
   FaFileArchive,
+  FaGithub,
+  FaGoogleDrive,
+  FaGooglePlay,
+  FaLink,
   FaLock,
   FaMobileAlt,
   FaShieldAlt,
   FaSpinner,
   FaTimes,
+  FaYoutube,
 } from "react-icons/fa";
 import Header from "../components/Header";
 import Footer from "../components/Footer";
@@ -29,6 +36,51 @@ const FILE_META = {
 };
 
 const unwrap = (res) => res?.data?.data || res?.data;
+
+const linkVisual = (host = "") => {
+  const h = host.toLowerCase();
+  if (h.includes("youtube.com") || h.includes("youtu.be")) return { icon: <FaYoutube />, tint: "bg-red-50 text-red-600" };
+  if (h.includes("play.google.com")) return { icon: <FaGooglePlay />, tint: "bg-emerald-50 text-emerald-600" };
+  if (h.includes("drive.google.com") || h.includes("docs.google.com")) return { icon: <FaGoogleDrive />, tint: "bg-amber-50 text-amber-600" };
+  if (h.includes("github.com")) return { icon: <FaGithub />, tint: "bg-slate-100 text-slate-800" };
+  if (h.startsWith("docs.") || h.includes("notion") || h.includes("gitbook")) return { icon: <FaBook />, tint: "bg-indigo-50 text-indigo-600" };
+  return { icon: <FaLink />, tint: "bg-sky-50 text-sky-600" };
+};
+
+function LinksSection({ links, owned }) {
+  if (!links?.length) return null;
+  return (
+    <section className="mt-10">
+      <h2 className="text-lg font-black text-slate-900 mb-4">Resources &amp; links</h2>
+      <div className="grid sm:grid-cols-2 gap-3">
+        {links.map((l) => {
+          const v = linkVisual(l.host);
+          return (
+            <a
+              key={`${l.label}-${l.url}`}
+              href={l.url}
+              target="_blank"
+              rel="noopener noreferrer nofollow"
+              className="group flex items-center gap-3 p-4 bg-white rounded-xl border border-slate-200/80 hover:border-emerald-300 hover:shadow-md transition-all"
+            >
+              <span className={`w-10 h-10 rounded-lg flex items-center justify-center text-lg flex-shrink-0 ${v.tint}`}>{v.icon}</span>
+              <span className="flex-1 min-w-0">
+                <span className="flex items-center gap-2">
+                  <span className="font-bold text-slate-800 truncate group-hover:text-emerald-600">{l.label}</span>
+                  {l.buyersOnly && owned && (
+                    <span className="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700 text-[9px] font-black uppercase tracking-wider flex-shrink-0">Buyers</span>
+                  )}
+                </span>
+                <span className="block text-xs text-slate-500 truncate">{l.host || l.url}</span>
+              </span>
+              <FaExternalLinkAlt className="text-slate-300 group-hover:text-emerald-500 flex-shrink-0 text-xs" />
+            </a>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
 const errMessage = (err, fallback) => err?.response?.data?.message || err?.message || fallback;
 
 function Gallery({ images, name }) {
@@ -212,10 +264,22 @@ export default function ApplicationDetail() {
   };
 
   const download = async (fileType) => {
+    const file = (app.files || []).find((x) => x.fileType === fileType);
+    // Open the tab synchronously (inside the click) so popup blockers allow it, then point it at the link.
+    const tab = file?.external ? window.open("", "_blank") : null;
     setDownloading(fileType);
     try {
       const res = await applicationsApi.downloadLink(app.id, fileType);
       const link = unwrap(res);
+      if (file?.external) {
+        if (tab) {
+          tab.opener = null;
+          tab.location.href = link.url;
+        } else {
+          window.location.href = link.url;
+        }
+        return;
+      }
       const a = document.createElement("a");
       a.href = link.url;
       a.download = link.fileName || "";
@@ -224,6 +288,7 @@ export default function ApplicationDetail() {
       a.click();
       a.remove();
     } catch (err) {
+      if (tab) tab.close();
       toast.error(errMessage(err, "Couldn't prepare the download. Please try again."));
     } finally {
       setDownloading(null);
@@ -298,6 +363,8 @@ export default function ApplicationDetail() {
 
             <Gallery images={app.imageUrls} name={app.name} />
 
+            <LinksSection links={app.links} owned={owned} />
+
             {app.description && (
               <section className="mt-10 bg-white rounded-2xl border border-slate-200/80 p-6 md:p-8">
                 <h2 className="text-lg font-black text-slate-900 mb-4">About &amp; how to use</h2>
@@ -322,7 +389,11 @@ export default function ApplicationDetail() {
                   <div className="flex-1 min-w-0">
                     <p className="text-sm font-bold text-slate-800">{FILE_META[f.fileType]?.title || f.label}</p>
                     <p className="text-[11px] text-slate-500 truncate">
-                      {FILE_META[f.fileType]?.hint} · {formatBytes(f.sizeBytes)}
+                      {f.external
+                        ? owned && f.host
+                          ? `Hosted on ${f.host}`
+                          : `${FILE_META[f.fileType]?.hint} · download link`
+                        : `${FILE_META[f.fileType]?.hint} · ${formatBytes(f.sizeBytes)}`}
                     </p>
                   </div>
                   {owned ? (
@@ -331,7 +402,8 @@ export default function ApplicationDetail() {
                       disabled={downloading === f.fileType}
                       className="px-3 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-600 disabled:opacity-60 text-white text-xs font-bold inline-flex items-center gap-1.5"
                     >
-                      {downloading === f.fileType ? <FaSpinner className="animate-spin" /> : <FaDownload />} Download
+                      {downloading === f.fileType ? <FaSpinner className="animate-spin" /> : f.external ? <FaExternalLinkAlt /> : <FaDownload />}{" "}
+                      {f.external ? "Open" : "Download"}
                     </button>
                   ) : (
                     <FaLock className="text-slate-300" />
@@ -381,7 +453,7 @@ export default function ApplicationDetail() {
               </div>
             )}
 
-            {owned && <p className="mt-4 text-[11px] text-slate-400 text-center">Download links are generated on demand and expire after 10 minutes.</p>}
+            {owned && <p className="mt-4 text-[11px] text-slate-400 text-center">Uploaded files get a fresh download link each time (valid 10 minutes).</p>}
           </aside>
         </div>
       </main>

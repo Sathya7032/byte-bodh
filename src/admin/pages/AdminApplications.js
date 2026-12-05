@@ -5,11 +5,13 @@ import {
   Ban,
   Download,
   Edit3,
+  ExternalLink,
   Eye,
   EyeOff,
   FileArchive,
   ImagePlus,
   Loader2,
+  Link2,
   Plus,
   Receipt,
   Search,
@@ -40,6 +42,14 @@ const EMPTY_FORM = {
 };
 
 const unwrap = (res) => res?.data?.data ?? res?.data;
+const isHttpUrl = (v) => {
+  try {
+    const u = new URL(String(v || "").trim());
+    return u.protocol === "http:" || u.protocol === "https:";
+  } catch {
+    return false;
+  }
+};
 const errMessage = (err, fallback) => {
   if (err?.response?.status === 413) return "Upload too large for the server. Check the server's upload size limit.";
   const d = err?.response?.data;
@@ -65,6 +75,15 @@ function ApplicationFormModal({ app, onClose, onSaved }) {
   );
   const [icon, setIcon] = useState(null);
   const [newShots, setNewShots] = useState([]);
+  const [pastedShots, setPastedShots] = useState([]);
+  const [shotUrl, setShotUrl] = useState("");
+  const [iconUrl, setIconUrl] = useState("");
+  const [removeIcon, setRemoveIcon] = useState(false);
+  const [fileMode, setFileMode] = useState(() =>
+    Object.fromEntries((app?.files || []).map((f) => [f.fileType, f.external ? "link" : "upload"]))
+  );
+  const [fileUrls, setFileUrls] = useState({});
+  const [links, setLinks] = useState(() => (app?.links || []).map((l) => ({ label: l.label, url: l.url, buyersOnly: Boolean(l.buyersOnly) })));
   const [removedShots, setRemovedShots] = useState([]);
   const [files, setFiles] = useState({});
   const [removedFiles, setRemovedFiles] = useState([]);
@@ -74,7 +93,19 @@ function ApplicationFormModal({ app, onClose, onSaved }) {
   const existingShots = (app?.imageUrls || []).filter((u) => !removedShots.includes(u));
   const existingFiles = Object.fromEntries((app?.files || []).map((f) => [f.fileType, f]));
 
-  const iconPreview = useMemo(() => (icon ? URL.createObjectURL(icon) : app?.iconUrl), [icon, app]);
+  const iconPreview = useMemo(
+    () => (icon ? URL.createObjectURL(icon) : isHttpUrl(iconUrl) ? iconUrl.trim() : removeIcon ? null : app?.iconUrl),
+    [icon, iconUrl, removeIcon, app]
+  );
+
+  const addShotUrl = () => {
+    const urls = shotUrl.split(/[\s,]+/).map((u) => u.trim()).filter(Boolean);
+    const bad = urls.filter((u) => !isHttpUrl(u));
+    if (!urls.length) return;
+    if (bad.length) return toast.error("Paste full image links starting with http:// or https://");
+    setPastedShots((list) => [...list, ...urls.filter((u) => !list.includes(u))]);
+    setShotUrl("");
+  };
   const shotPreviews = useMemo(() => newShots.map((f) => URL.createObjectURL(f)), [newShots]);
   useEffect(() => () => shotPreviews.forEach(URL.revokeObjectURL), [shotPreviews]);
 
@@ -86,13 +117,38 @@ function ApplicationFormModal({ app, onClose, onSaved }) {
     if (form.price === "" || Number(form.price) < 0) return toast.error("Enter a price (0 for free)");
     if (Number(form.price) > 0 && Number(form.price) < 1) return toast.error("Paid apps must cost at least ₹1");
 
+    if (iconUrl.trim() && !isHttpUrl(iconUrl)) return toast.error("Icon URL must start with http:// or https://");
+    for (const slot of FILE_SLOTS) {
+      const u = (fileUrls[slot.type] || "").trim();
+      if (fileMode[slot.type] === "link" && u && !isHttpUrl(u)) return toast.error(`${slot.label} link must start with http:// or https://`);
+    }
+    const cleanLinks = links.filter((l) => l.label.trim() || l.url.trim());
+    for (const l of cleanLinks) {
+      if (!l.label.trim()) return toast.error("Every link needs a label");
+      if (!isHttpUrl(l.url)) return toast.error(`Link "${l.label}" must start with http:// or https://`);
+    }
+
     const fd = new FormData();
     Object.entries(form).forEach(([k, v]) => fd.append(k, v === null || v === undefined ? "" : String(v)));
     if (icon) fd.append("icon", icon);
+    else if (iconUrl.trim()) fd.append("iconUrl", iconUrl.trim());
+    else if (removeIcon) fd.append("removeIcon", "true");
     newShots.forEach((f) => fd.append("screenshots", f));
+    pastedShots.forEach((u) => fd.append("addImageUrls", u));
     removedShots.forEach((u) => fd.append("removeImageUrls", u));
-    FILE_SLOTS.forEach((s) => files[s.type] && fd.append(s.field, files[s.type]));
-    removedFiles.filter((t) => !files[t]).forEach((t) => fd.append("removeFileTypes", t));
+    const replaced = new Set();
+    FILE_SLOTS.forEach((slot) => {
+      const url = (fileUrls[slot.type] || "").trim();
+      if (fileMode[slot.type] === "link" && url) {
+        fd.append(`${slot.field}Url`, url);
+        replaced.add(slot.type);
+      } else if (fileMode[slot.type] !== "link" && files[slot.type]) {
+        fd.append(slot.field, files[slot.type]);
+        replaced.add(slot.type);
+      }
+    });
+    removedFiles.filter((t) => !replaced.has(t)).forEach((t) => fd.append("removeFileTypes", t));
+    fd.append("linksJson", JSON.stringify(cleanLinks.map((l) => ({ label: l.label.trim(), url: l.url.trim(), buyersOnly: l.buyersOnly }))));
 
     setSaving(true);
     setProgress(0);
@@ -124,13 +180,47 @@ function ApplicationFormModal({ app, onClose, onSaved }) {
         <div className="p-6 space-y-6">
           {/* Basics */}
           <div className="grid md:grid-cols-[96px_1fr] gap-5">
-            <label className="cursor-pointer group">
-              <span className={label}>Icon</span>
-              <div className="w-24 h-24 rounded-2xl border-2 border-dashed border-slate-200 group-hover:border-emerald-400 flex items-center justify-center overflow-hidden bg-slate-50">
-                {iconPreview ? <img src={iconPreview} alt="" className="w-full h-full object-cover" /> : <ImagePlus className="text-slate-300" />}
-              </div>
-              <input type="file" accept="image/png,image/jpeg,image/webp" className="hidden" onChange={(e) => setIcon(e.target.files[0] || null)} />
-            </label>
+            <div>
+              <label className="cursor-pointer group block">
+                <span className={label}>Icon</span>
+                <div className="w-24 h-24 rounded-2xl border-2 border-dashed border-slate-200 group-hover:border-emerald-400 flex items-center justify-center overflow-hidden bg-slate-50">
+                  {iconPreview ? <img src={iconPreview} alt="" className="w-full h-full object-cover" /> : <ImagePlus className="text-slate-300" />}
+                </div>
+                <input
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp"
+                  className="hidden"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0] || null;
+                    setIcon(f);
+                    if (f) setIconUrl("");
+                    e.target.value = "";
+                  }}
+                />
+              </label>
+              <input
+                className="mt-2 w-24 px-2 py-1 rounded-lg border border-slate-200 text-[10px] focus:outline-none focus:border-emerald-400"
+                placeholder="or paste URL"
+                value={iconUrl}
+                onChange={(e) => {
+                  setIconUrl(e.target.value);
+                  if (e.target.value) setIcon(null);
+                }}
+              />
+              {(iconPreview || icon) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIcon(null);
+                    setIconUrl("");
+                    setRemoveIcon(true);
+                  }}
+                  className="mt-1 text-[10px] font-semibold text-rose-500 hover:underline"
+                >
+                  Remove icon
+                </button>
+              )}
+            </div>
             <div className="grid sm:grid-cols-2 gap-4">
               <div className="sm:col-span-2">
                 <label className={label}>Name *</label>
@@ -190,6 +280,15 @@ function ApplicationFormModal({ app, onClose, onSaved }) {
                   </button>
                 </div>
               ))}
+              {pastedShots.map((url) => (
+                <div key={url} className="relative w-24 h-40 rounded-xl overflow-hidden border-2 border-sky-300 bg-slate-50">
+                  <img src={url} alt="" className="w-full h-full object-cover" />
+                  <span className="absolute bottom-1 left-1 px-1.5 py-0.5 rounded bg-sky-600 text-white text-[9px] font-bold">URL</span>
+                  <button type="button" onClick={() => setPastedShots((s) => s.filter((u) => u !== url))} className="absolute top-1 right-1 p-1 rounded-full bg-white/90 text-rose-600 shadow">
+                    <X size={12} />
+                  </button>
+                </div>
+              ))}
               <label className="w-24 h-40 rounded-xl border-2 border-dashed border-slate-200 hover:border-emerald-400 flex flex-col items-center justify-center text-slate-400 text-[11px] font-semibold cursor-pointer">
                 <ImagePlus size={20} />
                 Add
@@ -199,20 +298,43 @@ function ApplicationFormModal({ app, onClose, onSaved }) {
                   accept="image/png,image/jpeg,image/webp,image/gif"
                   className="hidden"
                   onChange={(e) => {
-                    setNewShots((s) => [...s, ...Array.from(e.target.files || [])]);
+                    // Copy the FileList before clearing the input: React runs the state updater later,
+                    // and clearing the input empties the live FileList (this is why screenshots were lost).
+                    const picked = Array.from(e.target.files || []);
                     e.target.value = "";
+                    if (picked.length) setNewShots((s) => [...s, ...picked]);
                   }}
                 />
               </label>
             </div>
           </div>
 
+          <div className="-mt-3 flex gap-2">
+            <input
+              className={input}
+              placeholder="Paste image URL(s) — separate several with spaces or commas"
+              value={shotUrl}
+              onChange={(e) => setShotUrl(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  addShotUrl();
+                }
+              }}
+            />
+            <button type="button" onClick={addShotUrl} className="px-4 rounded-xl border border-slate-200 text-sm font-bold text-slate-600 hover:border-emerald-400 hover:text-emerald-600 whitespace-nowrap">
+              Add URL
+            </button>
+          </div>
+
           {/* Deliverables */}
           <div>
-            <span className={label}>Paid files (only buyers can download)</span>
+            <span className={label}>Paid files (only buyers can download) — upload, or paste a link for large files (Google Drive, GitHub release…)</span>
             <div className="grid sm:grid-cols-3 gap-3">
               {FILE_SLOTS.map((slot) => {
-                const picked = files[slot.type];
+                const mode = fileMode[slot.type] || "upload";
+                const picked = mode === "upload" ? files[slot.type] : null;
+                const pastedUrl = mode === "link" ? (fileUrls[slot.type] || "").trim() : "";
                 const existing = existingFiles[slot.type] && !removedFiles.includes(slot.type) ? existingFiles[slot.type] : null;
                 return (
                   <div key={slot.type} className="rounded-xl border border-slate-200 p-3 bg-slate-50/60">
@@ -220,9 +342,52 @@ function ApplicationFormModal({ app, onClose, onSaved }) {
                       {slot.type === "SOURCE_ZIP" ? <FileArchive size={16} /> : <Smartphone size={16} />}
                       {slot.label}
                     </div>
-                    <p className="mt-1 text-[11px] text-slate-500 truncate min-h-[16px]">
-                      {picked ? `${picked.name} · ${formatBytes(picked.size)} (new)` : existing ? `${existing.originalFileName} · ${formatBytes(existing.sizeBytes)}` : "Not uploaded"}
+                    <div className="mt-2 inline-flex p-0.5 rounded-lg bg-white border border-slate-200 text-[10px] font-bold">
+                      {["upload", "link"].map((m) => (
+                        <button
+                          key={m}
+                          type="button"
+                          onClick={() => setFileMode((x) => ({ ...x, [slot.type]: m }))}
+                          className={`px-2 py-0.5 rounded-md ${mode === m ? "bg-emerald-500 text-white" : "text-slate-500"}`}
+                        >
+                          {m === "upload" ? "Upload" : "Paste URL"}
+                        </button>
+                      ))}
+                    </div>
+                    <p className="mt-1.5 text-[11px] text-slate-500 truncate min-h-[16px]" title={existing?.originalFileName}>
+                      {picked
+                        ? `${picked.name} · ${formatBytes(picked.size)} (new)`
+                        : pastedUrl
+                        ? "New link will be saved"
+                        : existing
+                        ? existing.external
+                          ? `Link · ${existing.host || existing.originalFileName}`
+                          : `${existing.originalFileName} · ${formatBytes(existing.sizeBytes)}`
+                        : "Not added"}
                     </p>
+                    {mode === "link" ? (
+                      <div className="mt-2 flex gap-2">
+                        <input
+                          className="flex-1 min-w-0 px-2 py-1.5 rounded-lg border border-slate-200 bg-white text-[11px] focus:outline-none focus:border-emerald-400"
+                          placeholder="https://drive.google.com/…"
+                          value={fileUrls[slot.type] || ""}
+                          onChange={(e) => setFileUrls((x) => ({ ...x, [slot.type]: e.target.value }))}
+                        />
+                        {existing && (
+                          <button
+                            type="button"
+                            title="Remove"
+                            onClick={() => {
+                              setFileUrls((x) => ({ ...x, [slot.type]: "" }));
+                              setRemovedFiles((r) => [...r, slot.type]);
+                            }}
+                            className="px-2 rounded-lg bg-white border border-slate-200 text-rose-500 hover:bg-rose-50"
+                          >
+                            <Trash2 size={12} />
+                          </button>
+                        )}
+                      </div>
+                    ) : (
                     <div className="mt-2 flex gap-2">
                       <label className="flex-1 inline-flex items-center justify-center gap-1 px-2 py-1.5 rounded-lg bg-white border border-slate-200 hover:border-emerald-400 text-xs font-semibold text-slate-600 cursor-pointer">
                         <Upload size={12} /> {picked || existing ? "Replace" : "Upload"}
@@ -255,10 +420,64 @@ function ApplicationFormModal({ app, onClose, onSaved }) {
                         </button>
                       )}
                     </div>
+                    )}
                   </div>
                 );
               })}
             </div>
+          </div>
+
+          <div>
+            <div className="flex items-center justify-between mb-1.5">
+              <span className={label + " !mb-0"}>Links (demo video, Play Store, docs, GitHub…)</span>
+              <button
+                type="button"
+                onClick={() => setLinks((l) => [...l, { label: "", url: "", buyersOnly: false }])}
+                className="inline-flex items-center gap-1 text-xs font-bold text-emerald-600 hover:text-emerald-700"
+              >
+                <Plus size={13} /> Add link
+              </button>
+            </div>
+            {links.length === 0 ? (
+              <p className="text-[11px] text-slate-400">No links yet. Public links show to everyone; “Buyers only” links appear after purchase.</p>
+            ) : (
+              <div className="space-y-2">
+                {links.map((l, i) => (
+                  <div key={i} className="grid grid-cols-12 gap-2 items-center">
+                    <input
+                      className={`${input} col-span-4`}
+                      placeholder="Label, e.g. Demo video"
+                      maxLength={100}
+                      value={l.label}
+                      onChange={(e) => setLinks((x) => x.map((y, j) => (j === i ? { ...y, label: e.target.value } : y)))}
+                    />
+                    <input
+                      className={`${input} col-span-5`}
+                      placeholder="https://"
+                      value={l.url}
+                      onChange={(e) => setLinks((x) => x.map((y, j) => (j === i ? { ...y, url: e.target.value } : y)))}
+                    />
+                    <label className="col-span-2 flex items-center gap-1.5 text-[11px] font-semibold text-slate-600">
+                      <input
+                        type="checkbox"
+                        className="accent-emerald-600"
+                        checked={l.buyersOnly}
+                        onChange={(e) => setLinks((x) => x.map((y, j) => (j === i ? { ...y, buyersOnly: e.target.checked } : y)))}
+                      />
+                      Buyers only
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => setLinks((x) => x.filter((_, j) => j !== i))}
+                      className="col-span-1 h-9 flex items-center justify-center rounded-lg text-rose-500 hover:bg-rose-50"
+                      title="Remove link"
+                    >
+                      <Trash2 size={14} />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
 
           <label className="flex items-center gap-2 text-sm font-semibold text-slate-700">
@@ -478,7 +697,7 @@ export default function AdminApplications() {
                         title={`${f.originalFileName} · download to check`}
                         className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-emerald-50 text-emerald-700 text-[11px] font-semibold hover:bg-emerald-100"
                       >
-                        <Download size={11} /> {slot.label} · {formatBytes(f.sizeBytes)}
+                        {f.external ? <ExternalLink size={11} /> : <Download size={11} />} {slot.label} · {f.external ? f.host || "link" : formatBytes(f.sizeBytes)}
                       </button>
                     ) : (
                       <span key={slot.type} className="px-2 py-1 rounded-md bg-slate-50 text-slate-400 text-[11px] font-semibold">
@@ -487,6 +706,11 @@ export default function AdminApplications() {
                     );
                   })}
                   <span className="px-2 py-1 rounded-md bg-slate-50 text-slate-500 text-[11px] font-semibold">{(app.imageUrls || []).length} images</span>
+                  {(app.links || []).length > 0 && (
+                    <span className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-slate-50 text-slate-500 text-[11px] font-semibold">
+                      <Link2 size={11} /> {app.links.length} links
+                    </span>
+                  )}
                 </div>
 
                 <div className="mt-auto pt-4 flex gap-2">
