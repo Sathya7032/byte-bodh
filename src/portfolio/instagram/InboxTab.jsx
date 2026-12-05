@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "react-toastify";
-import { FiArrowLeft, FiClock, FiImage, FiInfo, FiLock, FiMessageCircle, FiRefreshCw, FiSearch, FiSend, FiUserCheck, FiX } from "react-icons/fi";
+import { FiArrowLeft, FiClock, FiImage, FiInfo, FiLock, FiMessageCircle, FiRefreshCw, FiSearch, FiSend, FiX } from "react-icons/fi";
 import igStudioApi, { parseApiError } from "../../api/instagramStudioApi";
 import { Avatar, Badge, Button, Card, EmptyState, ErrorNotice, Skeleton } from "./ui";
 import { parseMetaDate, timeAgo, timeLeft } from "./format";
@@ -11,15 +11,13 @@ const THREAD_REFRESH_MS = 12000;
 const WindowBadge = ({ window }) => {
   if (!window) return null;
   if (window.status === "OPEN") return <Badge tone="green"><FiClock size={10} /> {timeLeft(window.standardWindowEndsAt)}</Badge>;
-  if (window.status === "HUMAN_AGENT") return <Badge tone="amber"><FiUserCheck size={10} /> Human agent</Badge>;
   return <Badge tone="slate"><FiLock size={10} /> Closed</Badge>;
 };
 
 /**
  * DM inbox. Messaging policy (enforced on the server too):
- *  OPEN        → within 24h of the customer's last message: normal replies
- *  HUMAN_AGENT → 24h–7d: replies must be written by a person and are tagged HUMAN_AGENT
- *  CLOSED      → >7d: replying is not allowed
+ *  OPEN   → within 24h of the customer's last message: replies allowed
+ *  CLOSED → more than 24h since their last message: replies blocked until they write again
  */
 export default function InboxTab({ onError }) {
   const [conversations, setConversations] = useState([]);
@@ -36,7 +34,6 @@ export default function InboxTab({ onError }) {
   const [text, setText] = useState("");
   const [imageUrl, setImageUrl] = useState("");
   const [showImage, setShowImage] = useState(false);
-  const [agentConfirmed, setAgentConfirmed] = useState(false);
   const [sending, setSending] = useState(false);
   const endRef = useRef(null);
 
@@ -87,7 +84,6 @@ export default function InboxTab({ onError }) {
     setText("");
     setImageUrl("");
     setShowImage(false);
-    setAgentConfirmed(false);
     loadThread(activeId);
     const t = setInterval(() => document.visibilityState === "visible" && loadThread(activeId, true), THREAD_REFRESH_MS);
     return () => clearInterval(t);
@@ -114,9 +110,8 @@ export default function InboxTab({ onError }) {
 
   const active = conversations.find((c) => c.id === activeId);
   const windowState = thread?.window || active?.window;
-  const isHumanAgent = windowState?.status === "HUMAN_AGENT";
-  const isClosed = windowState?.status === "CLOSED";
-  const canSend = !sending && !isClosed && (text.trim() || imageUrl.trim()) && (!isHumanAgent || agentConfirmed);
+  const isClosed = !!windowState && windowState.status !== "OPEN";
+  const canSend = !sending && !isClosed && (text.trim() || imageUrl.trim());
 
   const send = async (e) => {
     e?.preventDefault();
@@ -129,7 +124,6 @@ export default function InboxTab({ onError }) {
       conversationId: thread.conversationId,
       text: text.trim() || null,
       imageUrl: imageUrl.trim() || null,
-      humanAgent: isHumanAgent ? true : null,
     };
     setText("");
     setImageUrl("");
@@ -137,7 +131,6 @@ export default function InboxTab({ onError }) {
     try {
       const res = await igStudioApi.sendMessage(payload);
       setThread((t) => ({ ...t, messages: t.messages.map((m) => (m.id === optimistic.id ? { ...m, id: res.messageId || m.id, pending: false, mode: res.deliveryMode } : m)) }));
-      if (res.deliveryMode === "HUMAN_AGENT") toast.info("Sent as a Human Agent reply");
       loadList(true);
     } catch (err) {
       setThread((t) => ({ ...t, messages: t.messages.filter((m) => m.id !== optimistic.id) }));
@@ -272,7 +265,6 @@ export default function InboxTab({ onError }) {
                               )}
                               <div className={`text-[10px] text-slate-400 mt-0.5 ${m.fromBusiness ? "text-right" : ""}`}>
                                 {m.pending ? "Sending…" : d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}
-                                {m.mode === "HUMAN_AGENT" && " · human agent"}
                               </div>
                             </div>
                           </div>
@@ -285,17 +277,11 @@ export default function InboxTab({ onError }) {
 
               {/* Policy banner */}
               {windowState && windowState.status !== "OPEN" && (
-                <div className={`mx-4 mb-2 rounded-xl border p-3 text-xs flex gap-2 ${isHumanAgent ? "bg-amber-50 border-amber-200 text-amber-800" : "bg-slate-100 border-slate-200 text-slate-600"}`}>
-                  {isHumanAgent ? <FiUserCheck className="mt-0.5 flex-shrink-0" /> : <FiInfo className="mt-0.5 flex-shrink-0" />}
+                <div className="mx-4 mb-2 rounded-xl border p-3 text-xs flex gap-2 bg-slate-100 border-slate-200 text-slate-600">
+                  <FiInfo className="mt-0.5 flex-shrink-0" />
                   <div className="flex-1">
-                    <p className="font-semibold">{isHumanAgent ? `Human Agent window · ${timeLeft(windowState.humanAgentWindowEndsAt)}` : "Replies are closed for this conversation"}</p>
-                    <p className="mt-0.5">{windowState.description}</p>
-                    {isHumanAgent && (
-                      <label className="flex items-center gap-2 mt-2 font-semibold cursor-pointer">
-                        <input type="checkbox" checked={agentConfirmed} onChange={(e) => setAgentConfirmed(e.target.checked)} className="accent-amber-600" />
-                        I'm personally writing this reply (not automated)
-                      </label>
-                    )}
+                    <p className="font-semibold">Replies are closed for this conversation</p>
+                    <p className="mt-0.5">Instagram only allows replies within 24 hours of the person's last message. You can reply once they message you again.</p>
                   </div>
                 </div>
               )}

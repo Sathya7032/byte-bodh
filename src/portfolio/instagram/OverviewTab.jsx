@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { FiEye, FiUsers, FiHeart, FiActivity, FiArrowRight, FiSend, FiMessageCircle, FiBarChart2, FiGrid } from "react-icons/fi";
+import { FiEye, FiUsers, FiHeart, FiActivity, FiArrowRight, FiMessageCircle, FiBarChart2, FiGrid } from "react-icons/fi";
 import igStudioApi, { parseApiError } from "../../api/instagramStudioApi";
 import { Card, CardHeader, ErrorNotice, Skeleton, StatTile, Button } from "./ui";
 import { AreaChart, Sparkline } from "./charts";
@@ -83,7 +83,6 @@ export default function OverviewTab({ onNavigate, onOpenMedia, onError }) {
           <CardHeader title="Quick actions" subtitle="Jump straight into your work" />
           <div className="px-5 pb-5 grid grid-cols-1 gap-2.5">
             {[
-              { id: "publish", icon: <FiSend />, title: "Create a post", desc: "Publish a photo, reel, story or carousel" },
               { id: "inbox", icon: <FiMessageCircle />, title: "Reply to messages", desc: "Answer DMs from your followers" },
               { id: "content", icon: <FiGrid />, title: "Moderate comments", desc: "Reply, hide or remove comments" },
               { id: "insights", icon: <FiBarChart2 />, title: "Know your audience", desc: "Top countries, cities, age & gender" },
@@ -131,7 +130,7 @@ export default function OverviewTab({ onNavigate, onOpenMedia, onError }) {
                   </div>
                 </button>
               ))}
-          {!loading && topPosts.length === 0 && <p className="col-span-full text-sm text-slate-500 py-6 text-center">No posts yet. Publish your first one from the Publish tab.</p>}
+          {!loading && topPosts.length === 0 && <p className="col-span-full text-sm text-slate-500 py-6 text-center">No posts yet. Your published posts will show up here.</p>}
         </div>
       </Card>
     </div>

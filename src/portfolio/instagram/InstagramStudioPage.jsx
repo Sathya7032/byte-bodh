@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "react-toastify";
 import {
-  FiBarChart2, FiCheckCircle, FiExternalLink, FiGrid, FiHome, FiInstagram, FiMessageCircle, FiRefreshCw, FiSend, FiShield, FiZap,
+  FiBarChart2, FiCheckCircle, FiExternalLink, FiGrid, FiHome, FiInstagram, FiMessageCircle, FiRefreshCw, FiShield, FiZap,
 } from "react-icons/fi";
 import DashboardLayout from "../components/DashboardLayout";
 import igStudioApi, { parseApiError, RECONNECT_CODES } from "../../api/instagramStudioApi";
@@ -10,7 +10,6 @@ import { Avatar, Button, Card, ErrorNotice, IG_GRADIENT, Skeleton } from "./ui";
 import { formatNumber } from "./format";
 import OverviewTab from "./OverviewTab";
 import ContentTab from "./ContentTab";
-import PublishTab from "./PublishTab";
 import InboxTab from "./InboxTab";
 import InsightsTab from "./InsightsTab";
 import MediaDrawer from "./MediaDrawer";
@@ -18,16 +17,14 @@ import MediaDrawer from "./MediaDrawer";
 const TABS = [
   { id: "overview", label: "Overview", icon: <FiHome /> },
   { id: "content", label: "Content", icon: <FiGrid /> },
-  { id: "publish", label: "Publish", icon: <FiSend /> },
   { id: "inbox", label: "Inbox", icon: <FiMessageCircle /> },
   { id: "insights", label: "Insights", icon: <FiBarChart2 /> },
 ];
 
 const PERMISSIONS = [
   { icon: <FiInstagram />, title: "Profile & posts", desc: "See your profile, followers and published content" },
-  { icon: <FiMessageCircle />, title: "Messages", desc: "Read and reply to DMs, including Human Agent replies" },
+  { icon: <FiMessageCircle />, title: "Messages", desc: "Read and reply to DMs within the 24-hour messaging window" },
   { icon: <FiGrid />, title: "Comments", desc: "Reply to, hide and remove comments on your posts" },
-  { icon: <FiSend />, title: "Publishing", desc: "Post photos, reels, stories and carousels" },
   { icon: <FiBarChart2 />, title: "Insights", desc: "Views, reach, engagement and audience demographics" },
 ];
 
@@ -41,7 +38,6 @@ export default function InstagramStudioPage() {
   const [error, setError] = useState(null);
   const [connecting, setConnecting] = useState(false);
   const [openMedia, setOpenMedia] = useState(null);
-  const [contentKey, setContentKey] = useState(0);
   // Account works, but some features need permissions granted after it was first connected
   const [missingPermission, setMissingPermission] = useState(null);
 
@@ -248,7 +244,7 @@ export default function InstagramStudioPage() {
             <div className="flex-1 min-w-0">
               <p className="text-sm font-bold text-amber-900">Some features need extra Instagram permissions</p>
               <p className="text-xs text-amber-800 mt-0.5">
-                Your account is connected and Automation keeps working. To use Publishing and Insights, reconnect once and approve the new permissions.
+                Your account is connected and Automation keeps working. To use Insights, reconnect once and approve the new permissions.
               </p>
             </div>
             <div className="flex items-center gap-2 flex-shrink-0">
@@ -265,8 +261,7 @@ export default function InstagramStudioPage() {
         {state === "ready" && (
           <div>
             {tab === "overview" && <OverviewTab onNavigate={setTab} onOpenMedia={setOpenMedia} onError={handleTabError} />}
-            {tab === "content" && <ContentTab onOpenMedia={setOpenMedia} refreshKey={contentKey} onError={handleTabError} />}
-            {tab === "publish" && <PublishTab profile={profile} onError={handleTabError} onPublished={() => { setContentKey((k) => k + 1); loadProfile(true); }} />}
+            {tab === "content" && <ContentTab onOpenMedia={setOpenMedia} onError={handleTabError} />}
             {tab === "inbox" && <InboxTab onError={handleTabError} />}
             {tab === "insights" && <InsightsTab onError={handleTabError} />}
           </div>

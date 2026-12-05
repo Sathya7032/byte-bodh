@@ -7,8 +7,7 @@ import { getAccessToken, handleUnauthorizedError } from "../services/auth";
  * Wraps every Meta-backed endpoint exposed by the Spring Boot backend:
  *  - instagram_business_basic            → profile, media
  *  - instagram_business_manage_comments  → comments moderation
- *  - instagram_business_manage_messages  → DM inbox (+ Human Agent)
- *  - instagram_business_content_publish  → publishing
+ *  - instagram_business_manage_messages  → DM inbox
  *  - instagram_business_manage_insights  → analytics
  */
 const client = axios.create({
@@ -70,26 +69,10 @@ export const igStudioApi = {
   deleteComment: (commentId) => data(client.delete(`/comments/${commentId}`)),
   setCommentsEnabled: (mediaId, enabled) => data(client.patch(`/media/${mediaId}/comments-enabled`, null, { params: { enabled } })),
 
-  // instagram_business_manage_messages (+ Human Agent)
+  // instagram_business_manage_messages
   getConversations: (after) => data(client.get("/messages/conversations", { params: { after } })),
   getThread: (conversationId) => data(client.get(`/messages/conversations/${conversationId}`)),
   sendMessage: (payload) => data(client.post("/messages/send", payload)),
-
-  // instagram_business_content_publish
-  uploadMedia: (file, onProgress) => {
-    const form = new FormData();
-    form.append("file", file);
-    return data(
-      client.post("/publish/upload", form, {
-        timeout: 300000,
-        onUploadProgress: (e) => onProgress && e.total && onProgress(Math.round((e.loaded / e.total) * 100)),
-      })
-    );
-  },
-  publish: (payload) => data(client.post("/publish", payload, { timeout: 120000 })),
-  getContainerStatus: (containerId) => data(client.get(`/publish/containers/${containerId}`)),
-  publishContainer: (containerId) => data(client.post(`/publish/containers/${containerId}/publish`)),
-  getPublishingLimit: () => data(client.get("/publish/limit")),
 
   // instagram_business_manage_insights
   getAccountInsights: (days = 28, refresh = false) => data(client.get("/insights/account", { params: { days, refresh } })),

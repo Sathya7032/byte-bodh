@@ -5,7 +5,7 @@ import DashboardLayout from "../components/DashboardLayout";
 
 const UPCOMING = [
   { icon: <FaComments />, title: "Comment-to-DM Automation", desc: "Auto-send your portfolio or Linktree when followers comment a keyword." },
-  { icon: <FaPaperPlane />, title: "Publish & Inbox", desc: "Post content and reply to DMs and comments from one place." },
+  { icon: <FaPaperPlane />, title: "Inbox & Comments", desc: "Reply to DMs and manage comments from one place." },
   { icon: <FaChartLine />, title: "Insights", desc: "Reach, engagement and audience analytics for your account." },
 ];
 
